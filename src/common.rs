@@ -2515,7 +2515,35 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+// ETS branding, fixed at compile time by the ETS_* environment variables (see
+// .github/workflows/ets-build.yml). Without ETS_APP_NAME this is a no-op.
+fn apply_ets_build_config() {
+    let Some(app_name) = option_env!("ETS_APP_NAME") else {
+        return;
+    };
+    *config::APP_NAME.write().unwrap() = app_name.to_owned();
+    {
+        let mut overwrite = config::OVERWRITE_SETTINGS.write().unwrap();
+        if let Some(server) = option_env!("ETS_SERVER") {
+            overwrite.insert("custom-rendezvous-server".to_owned(), server.to_owned());
+            overwrite.insert("relay-server".to_owned(), server.to_owned());
+        }
+        if let Some(key) = option_env!("ETS_KEY") {
+            overwrite.insert("key".to_owned(), key.to_owned());
+        }
+    }
+    let mut hard = config::HARD_SETTINGS.write().unwrap();
+    hard.insert("disable-account".to_owned(), "Y".to_owned());
+    hard.insert("disable-ab".to_owned(), "Y".to_owned());
+    if option_env!("ETS_INCOMING_ONLY") == Some("Y") {
+        hard.insert("conn-type".to_owned(), "incoming".to_owned());
+        hard.insert("disable-installation".to_owned(), "Y".to_owned());
+        hard.insert("disable-settings".to_owned(), "Y".to_owned());
+    }
+}
+
 pub fn load_custom_client() {
+    apply_ets_build_config();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
